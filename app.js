@@ -16,7 +16,7 @@ import { barChart, lineChart } from './charts.js';
 import { italianToCiqual } from './lexicon.js';
 import { parseFatSecret, catalogFromEntries } from './fatsecret.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const MEALS = ['colazione', 'pranzo', 'cena', 'altro'];
 const MEAL_LABEL = { colazione: 'Colazione', pranzo: 'Pranzo', cena: 'Cena', altro: 'Altro' };
 const SOURCE_LABEL = {
@@ -42,7 +42,15 @@ async function boot() {
     document.body.textContent = 'Per sicurezza il diario non funziona dentro altre pagine: aprilo direttamente da peppefe2.github.io/diario-pasti.';
     return;
   }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // When a new version takes over an open page, reload once so the page and its files match.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded) { reloaded = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   state.key = await db.getSetting('geminiKey', '');
   state.model = await db.getSetting('geminiModel', '');
   state.goals = await db.getSetting('goals', {});
