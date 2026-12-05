@@ -60,7 +60,7 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     page = ctx.new_page()
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') and ('Content Security' in m.text or m.type == 'error') else None)
     page.route('https://generativelanguage.googleapis.com/**', gemini)
     page.route('https://world.openfoodfacts.org/**', off)
     page.route('https://search.openfoodfacts.org/**', off)

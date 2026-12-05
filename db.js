@@ -1,3 +1,5 @@
+import { cleanPer100, clampGrams } from './nutrition.js';
+
 // Minimal IndexedDB layer. Everything stays on the phone.
 
 const DB_NAME = 'diario-pasti';
@@ -74,13 +76,82 @@ export async function exportAll() {
   return { app: 'diario-pasti', version: 2, exportedAt: new Date().toISOString(), entries, catalog, weights, settings: safeSettings };
 }
 
+// ---- import: every field is re-validated, nothing is stored as received ----
+const MEALS = ['colazione', 'pranzo', 'cena', 'altro'];
+const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const str = (s, n = 120) => (typeof s === 'string' ? s.slice(0, n) : '');
+const idOf = (s) => (typeof s === 'string' && /^[\w-]{1,64}$/.test(s) ? s : uid());
+const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+function cleanRef(r) {
+  if (!r || typeof r !== 'object') return null;
+  const out = {};
+  for (const k of ['off', 'ciqual', 'catalog', 'barcode']) {
+    const v = r[k];
+    if (typeof v === 'string' && /^[\w-]{1,64}$/.test(v)) out[k] = v;
+    else if (finite(v) !== null) out[k] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function cleanComponents(list) {
+  if (!Array.isArray(list)) return null;
+  return list.slice(0, 40).map((c) => ({
+    name: str(c?.name) || 'Ingrediente', grams: clampGrams(c?.grams), per100: cleanPer100(c?.per100), source: str(c?.source, 20),
+  }));
+}
+
+export function cleanEntry(e) {
+  if (!e || typeof e !== 'object' || !isDate(e.date) || !MEALS.includes(e.meal)) return null;
+  return {
+    id: idOf(e.id), date: e.date, meal: e.meal,
+    name: str(e.name) || 'Voce', brand: str(e.brand, 60), grams: clampGrams(e.grams),
+    per100: cleanPer100(e.per100), source: str(e.source, 20), ref: cleanRef(e.ref), said: str(e.said, 500),
+    components: cleanComponents(e.components),
+    flags: Array.isArray(e.flags) ? e.flags.slice(0, 5).map((f) => str(f, 200)) : [],
+    createdAt: finite(e.createdAt) ?? Date.now(),
+  };
+}
+
+export function cleanCatalog(c) {
+  if (!c || typeof c !== 'object' || !str(c.name)) return null;
+  const g = (v) => (finite(v) !== null && v > 0 && v <= 5000 ? v : null);
+  return {
+    id: idOf(c.id), kind: c.kind === 'dish' ? 'dish' : 'product', name: str(c.name), brand: str(c.brand, 60),
+    barcode: typeof c.barcode === 'string' && /^\d{0,14}$/.test(c.barcode) ? c.barcode : '',
+    per100: cleanPer100(c.per100), servingG: g(c.servingG), servingLabel: str(c.servingLabel, 40), packageG: g(c.packageG),
+    source: str(c.source, 20), ref: cleanRef(c.ref), components: cleanComponents(c.components),
+    useCount: Math.max(0, Math.min(1e6, Math.round(finite(c.useCount) ?? 0))),
+    lastUsed: finite(c.lastUsed) ?? Date.now(), createdAt: finite(c.createdAt) ?? Date.now(),
+  };
+}
+
+export function cleanWeight(w) {
+  const kg = finite(w?.kg);
+  if (!isDate(w?.date) || kg === null || kg < 20 || kg > 400) return null;
+  return { date: w.date, kg: Math.round(kg * 10) / 10 };
+}
+
+function cleanSetting(s) {
+  if (s?.key === 'geminiModel' && typeof s.value === 'string' && /^[\w.-]{1,80}$/.test(s.value)) return s;
+  if (s?.key === 'goals' && s.value && typeof s.value === 'object') {
+    const v = {};
+    for (const k of ['kcal', 'p', 'c', 'f']) { const x = finite(s.value[k]); v[k] = x !== null && x > 0 && x < 20000 ? x : null; }
+    return { key: 'goals', value: v };
+  }
+  return null; // the API key and anything unknown are never imported
+}
+
 export async function importAll(data, { replace = false } = {}) {
-  if (!data || data.app !== 'diario-pasti') throw new Error('File non riconosciuto');
+  if (!data || typeof data !== 'object' || data.app !== 'diario-pasti') throw new Error('File non riconosciuto');
+  const entries = (Array.isArray(data.entries) ? data.entries : []).slice(0, 200000).map(cleanEntry).filter(Boolean);
+  const catalog = (Array.isArray(data.catalog) ? data.catalog : []).slice(0, 20000).map(cleanCatalog).filter(Boolean);
+  const weights = (Array.isArray(data.weights) ? data.weights : []).slice(0, 20000).map(cleanWeight).filter(Boolean);
+  const settings = (Array.isArray(data.settings) ? data.settings : []).map(cleanSetting).filter(Boolean);
   if (replace) { await clear('entries'); await clear('catalog'); }
-  let n = 0;
-  for (const e of data.entries || []) { await put('entries', e); n++; }
-  for (const c of data.catalog || []) { await put('catalog', c); n++; }
-  for (const w of data.weights || []) { await put('weights', w); n++; }
-  for (const s of data.settings || []) if (s.key !== 'geminiKey') await put('settings', s);
-  return n;
+  for (const e of entries) await put('entries', e);
+  for (const c of catalog) await put('catalog', c);
+  for (const w of weights) await put('weights', w);
+  for (const s of settings) await put('settings', s);
+  return entries.length + catalog.length + weights.length;
 }

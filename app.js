@@ -37,6 +37,10 @@ const $main = () => document.getElementById('main');
 
 // ---------------------------------------------------------------- boot
 async function boot() {
+  if (window.top !== window.self) {
+    document.body.textContent = 'Per sicurezza il diario non funziona dentro altre pagine: aprilo direttamente da peppefe2.github.io/diario-pasti.';
+    return;
+  }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   state.key = await db.getSetting('geminiKey', '');
   state.model = await db.getSetting('geminiModel', '');
@@ -255,6 +259,7 @@ function renderAdd(main) {
 async function runInterpret(text, status) {
   if (state.busy) return;
   if (!text.trim()) return toast('Scrivi o detta cosa hai mangiato.');
+  if (text.length > 1500) return toast('Testo troppo lungo: dividi il pasto in più frasi.', 'error');
   if (!state.key) return toast('Aggiungi prima la chiave Gemini nelle impostazioni.', 'error');
   state.busy = true;
   status.className = 'status busy';
@@ -760,7 +765,9 @@ function renderSettings(main) {
   const importInput = h('input', { type: 'file', accept: 'application/json,.json', style: { display: 'none' } });
   importInput.addEventListener('change', async () => {
     const f = importInput.files?.[0];
+    importInput.value = '';
     if (!f) return;
+    if (f.size > 25 * 1024 * 1024) return toast('File troppo grande per un export del diario.', 'error');
     try {
       const n = await db.importAll(JSON.parse(await f.text()));
       toast(`Importate ${n} righe.`, 'ok');

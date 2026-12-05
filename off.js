@@ -28,9 +28,9 @@ export function compactProduct(p) {
   if (kcal === null && toNum(n.energy_100g) !== null) kcal = toNum(n.energy_100g) / 4.184;
   return {
     code: String(p.code || ''),
-    name: (p.product_name_it || p.product_name || '').trim(),
-    brand: brandText(p.brands),
-    quantity: p.quantity || '',
+    name: String(p.product_name_it || p.product_name || '').trim().slice(0, 120),
+    brand: brandText(p.brands).slice(0, 60),
+    quantity: String(p.quantity || '').slice(0, 40),
     packageG: toNum(p.product_quantity),
     servingG: toNum(p.serving_quantity),
     servingLabel: p.serving_size || '',

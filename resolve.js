@@ -7,7 +7,7 @@ import { PARSE_SYSTEM, PARSE_SCHEMA, PICK_SYSTEM, PICK_SCHEMA, parseUserMessage,
 import { findBranded, productToCandidate } from './off.js';
 import { searchFoods, foodToCandidate } from './foods.js';
 import { rank } from './match.js';
-import { atwaterCheck, cleanPer100, combinePer100, gramsFor, scale } from './nutrition.js';
+import { atwaterCheck, cleanPer100, clampGrams, combinePer100, gramsFor, scale } from './nutrition.js';
 import { uid } from './db.js';
 
 export function catalogToCandidate(c) {
@@ -78,13 +78,13 @@ export function refreshFlags(item) {
 export function applyCandidateGrams(item) {
   if (item.gramsEdited || item.kind === 'dish') return item;
   const cand = currentCandidate(item);
-  item.grams = Math.round(gramsFor({
+  item.grams = Math.round(clampGrams(gramsFor({
     quantity: item.quantity,
     unit: item.unit,
     llmGrams: item.llmGrams,
     servingG: cand?.servingG,
     packageG: cand?.packageG,
-  }));
+  })));
   return item;
 }
 
@@ -119,8 +119,8 @@ function baseItem(p, overrides = {}) {
     quantity: p.quantity,
     unit: p.unit || 'g',
     portionLabel: p.portion_label || '',
-    llmGrams: p.grams,
-    grams: Math.round(p.grams || 0),
+    llmGrams: clampGrams(p.grams),
+    grams: Math.round(clampGrams(p.grams)),
     gramsEdited: false,
     candidates: [],
     chosen: -1,
@@ -168,7 +168,7 @@ export async function interpret(text, { key, model, catalog = [], now = new Date
       let j = 0;
       for (const comp of p.components) {
         const ck = `${key}c${j++}`;
-        const ci = baseItem({ text: comp.name_it, kind: 'generic', product: comp.name_it, generic_en: comp.generic_en, quantity: comp.grams, unit: 'g', grams: comp.grams }, { key: ck });
+        const ci = baseItem({ text: comp.name_it, kind: 'generic', product: comp.name_it, generic_en: comp.generic_en, quantity: clampGrams(comp.grams), unit: 'g', grams: comp.grams }, { key: ck });
         ci.name = comp.name_it;
         const foods = await searchFoods([comp.generic_en, comp.fallback_en], 6);
         ci.candidates = foods.map(foodToCandidate);

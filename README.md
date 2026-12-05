@@ -33,7 +33,23 @@ Gli altri modi di inserire:
 
 Diario, catalogo, pesate e obiettivi stanno nel browser del telefono (IndexedDB). Nessun server, nessun account. Da Impostazioni esporti e reimporti tutto in JSON; la chiave Gemini non finisce mai nell'export. Esporta ogni tanto: se cancelli i dati di Chrome, il diario se ne va con loro.
 
-Escono dal telefono solo: il testo dei pasti e le foto delle etichette verso Gemini, le ricerche di prodotti verso Open Food Facts.
+Escono dal telefono solo: il testo dei pasti e le foto delle etichette verso Gemini, le ricerche di prodotti verso Open Food Facts. Il pulsante del microfono usa il riconoscimento vocale di Chrome, che manda l'audio ai server di Google; se preferisci, detta con la tastiera in modalità offline.
+
+## Sicurezza
+
+La pagina ha una Content Security Policy restrittiva: esegue solo i propri script, non accetta script iniettati e può collegarsi soltanto a Gemini e Open Food Facts. Anche un contenuto malevolo arrivato da un'API non potrebbe mandare dati altrove. I testi esterni (nomi di prodotti, risposte di Gemini) entrano nella pagina sempre come testo, mai come HTML, e i valori numerici fuori dai limiti fisici (oltre 900 kcal o 100 g di un nutriente per 100 g, oltre 5 kg per voce) vengono scartati.
+
+L'app si rifiuta di funzionare dentro un iframe di un altro sito. Un file di import viene ricontrollato campo per campo: date, pasti e numeri non validi vengono scartati, i testi troncati, la chiave Gemini e le impostazioni sconosciute ignorate.
+
+`security_check.py` ripete queste verifiche in un browser vero: XSS da dati di Open Food Facts, script iniettati, connessioni e beacon verso altri siti, iframe, chiave mai nell'URL, mai verso host diversi da Google e mai nell'export.
+
+La chiave Gemini resta nel browser del telefono. Per ridurre il danno se dovesse uscire:
+
+- nella Google Cloud Console limita la chiave alla sola "Generative Language API" e al sito `peppefe2.github.io/*`;
+- non collegare un account di fatturazione al progetto della chiave;
+- attiva la verifica in due passaggi su GitHub, perché chi controlla il repository controlla il codice dell'app.
+
+Tutti i siti GitHub Pages di uno stesso account condividono l'origine `peppefe2.github.io` e quindi la memoria del browser: evita di pubblicare lì altri siti con codice di terzi.
 
 ## Fonti e licenze
 

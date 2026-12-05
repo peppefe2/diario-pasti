@@ -41,3 +41,21 @@ test('brand slug and matching', () => {
   const r = rank('mozzarella', [{ n: 'Mozzarella di latte' }, { n: 'Ricotta' }], (x) => x.n);
   assert.equal(r.length, 1);
 });
+
+test('import sanitises hostile files', async () => {
+  globalThis.indexedDB ??= undefined;
+  const { cleanEntry, cleanCatalog, cleanWeight } = await import('./db.js');
+  assert.equal(cleanEntry({ date: '2026-12-05', meal: 'pranzo<script>' }), null);
+  assert.equal(cleanEntry({ date: 'x', meal: 'pranzo' }), null);
+  const e = cleanEntry({ id: '"><img src=x onerror=alert(1)>', date: '2026-12-05', meal: 'cena', name: 'a'.repeat(5000), grams: 1e9, per100: { kcal: 5000, p: -3, c: 10, f: 2 }, evil: 'x' });
+  assert.notEqual(e.id, '"><img src=x onerror=alert(1)>');
+  assert.equal(e.name.length, 120);
+  assert.equal(e.grams, 5000);
+  assert.equal(e.per100.kcal, null);
+  assert.equal(e.per100.p, null);
+  assert.equal(e.per100.c, 10);
+  assert.equal('evil' in e, false);
+  assert.equal(cleanCatalog({ name: 'Yogurt', barcode: 'abc' }).barcode, '');
+  assert.equal(cleanWeight({ date: '2026-12-05', kg: 1000 }), null);
+  assert.equal(cleanWeight({ date: '2026-12-05', kg: 72.44 }).kg, 72.4);
+});

@@ -13,10 +13,22 @@ export function emptyTotals() {
   return Object.fromEntries(NUTRIENTS.map((k) => [k, 0]));
 }
 
+// Physical limits per 100 g: anything outside is a data error, not food.
+const MAX100 = { kcal: 900, p: 100, c: 100, f: 100, fib: 100, sug: 100, sat: 100, salt: 100 };
+
 export function cleanPer100(src = {}) {
   const out = {};
-  for (const k of NUTRIENTS) out[k] = num(src[k]);
+  for (const k of NUTRIENTS) {
+    const v = num(src[k]);
+    out[k] = v === null || v < 0 || v > MAX100[k] ? null : v;
+  }
   return out;
+}
+
+export function clampGrams(g) {
+  const v = num(g);
+  if (v === null || v < 0) return 0;
+  return Math.min(v, 5000);
 }
 
 // Totals for a given weight. Missing nutrients stay null so the UI can tell "0" from "unknown".
