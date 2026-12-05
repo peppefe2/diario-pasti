@@ -1,10 +1,10 @@
 // Offline shell: app files and the CIQUAL table are cached; API calls always go to the network.
 const CACHE = 'diario-pasti-v1.0.0';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/charts.js', './js/db.js', './js/foods.js', './js/lexicon.js', './js/llm.js', './js/match.js', './js/nutrition.js',
-  './js/off.js', './js/prompts.js', './js/resolve.js', './js/scan.js', './js/ui.js', './js/voice.js',
-  './data/ciqual.json', './icons/icon-192.png', './icons/icon-512.png',
+  './', './index.html', './manifest.webmanifest', './app.css',
+  './app.js', './charts.js', './db.js', './foods.js', './lexicon.js', './llm.js', './match.js', './nutrition.js',
+  './off.js', './prompts.js', './resolve.js', './scan.js', './ui.js', './voice.js',
+  './ciqual.json', './icon-192.png', './icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {

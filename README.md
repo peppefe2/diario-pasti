@@ -38,7 +38,7 @@ Escono dal telefono solo: il testo dei pasti e le foto delle etichette verso Gem
 ## Fonti e licenze
 
 - **Prodotti di marca**: [Open Food Facts](https://world.openfoodfacts.org), dati dei contributori sotto Open Database License (ODbL). Il catalogo personale resta sul telefono e non va pubblicato nel repository, altrimenti andrebbe rilasciato con la stessa licenza.
-- **Alimenti generici**: [ANSES-CIQUAL](https://ciqual.anses.fr), Table de composition nutritionnelle des aliments Ciqual 2020, riusata secondo la Licence Ouverte. Il file `data/ciqual.json` (3.092 alimenti con kcal, proteine, carboidrati, grassi, fibre, zuccheri, saturi, sale) è generato dall'XML ufficiale con `scripts/ciqual_to_json.py`.
+- **Alimenti generici**: [ANSES-CIQUAL](https://ciqual.anses.fr), Table de composition nutritionnelle des aliments Ciqual 2020, riusata secondo la Licence Ouverte. Il file `ciqual.json` (3.092 alimenti con kcal, proteine, carboidrati, grassi, fibre, zuccheri, saturi, sale) è generato dall'XML ufficiale con `ciqual_to_json.py`.
 - **Gemini API**: per chi è nell'UE anche la quota gratuita segue le regole sui dati dei servizi a pagamento. I termini chiedono servizi a pagamento quando un'app viene messa a disposizione di utenti nell'UE: questo è un diario per uso personale, con la chiave di chi lo usa.
 - **Codice**: licenza MIT (vedi `LICENSE`).
 
@@ -64,11 +64,11 @@ Da fare:
 
 ## Sviluppo
 
-Nessuna build: HTML, CSS e moduli JavaScript serviti così come sono.
+Nessuna build e nessuna sottocartella: HTML, CSS, moduli JavaScript e dati stanno tutti nella cartella principale, così si caricano su GitHub anche dal sito web.
 
 ```bash
 python3 -m http.server 8000           # poi apri http://localhost:8000
-npm i --no-save fake-indexeddb && node --test tests/*.test.mjs
+npm i --no-save fake-indexeddb && node --test *.test.mjs
 ```
 
-`tests/pipeline.test.mjs` simula Gemini e Open Food Facts e verifica il percorso completo da frase a voci confermate, compresa la cache delle marche.
+`pipeline.test.mjs` simula Gemini e Open Food Facts e verifica il percorso completo da frase a voci confermate, compresa la cache delle marche.
