@@ -13,8 +13,9 @@ export function emptyTotals() {
   return Object.fromEntries(NUTRIENTS.map((k) => [k, 0]));
 }
 
-// Physical limits per 100 g: anything outside is a data error, not food.
-const MAX100 = { kcal: 900, p: 100, c: 100, f: 100, fib: 100, sug: 100, sat: 100, salt: 100 };
+// Physical limits per 100 g, plus 5% for rounding in source data (5 g of oil logged as 46 kcal):
+// anything above is a data error, not food.
+const MAX100 = { kcal: 950, p: 105, c: 105, f: 105, fib: 105, sug: 105, sat: 105, salt: 105 };
 
 export function cleanPer100(src = {}) {
   const out = {};

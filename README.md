@@ -29,6 +29,14 @@ Gli altri modi di inserire:
 - **Cerca**: ricerca manuale in catalogo, CIQUAL e Open Food Facts.
 - **Come ieri**: copia lo stesso pasto dal giorno prima.
 
+## Importare lo storico da FatSecret
+
+1. Nell'app FatSecret apri il Diario, scorri fino all'icona di esportazione, scegli il periodo, il report dettagliato e il formato CSV.
+2. Salva il file sul telefono.
+3. Nel diario: Impostazioni → "Importa da FatSecret (CSV)". Vedi un'anteprima con giorni, voci e kcal totali prima di confermare.
+
+Il file viene letto solo sul telefono. FatSecret esporta i totali di ogni alimento e la porzione ("125 g", "2 fette (28 g)", "1 pizza, 330 g"): l'app ricava i valori per 100 g e i totali giornalieri restano identici a quelli di FatSecret. Se una porzione non è in grammi ("1 porzione"), la voce entra con i totali giusti e un avviso. Reimportare lo stesso periodo aggiorna le voci invece di duplicarle. Con l'opzione attiva, ogni alimento importato finisce anche nel catalogo con la sua porzione abituale, così poi lo riconosce a voce.
+
 ## Cosa salva e dove
 
 Diario, catalogo, pesate e obiettivi stanno nel browser del telefono (IndexedDB). Nessun server, nessun account. Da Impostazioni esporti e reimporti tutto in JSON; la chiave Gemini non finisce mai nell'export. Esporta ogni tanto: se cancelli i dati di Chrome, il diario se ne va con loro.
@@ -37,7 +45,7 @@ Escono dal telefono solo: il testo dei pasti e le foto delle etichette verso Gem
 
 ## Sicurezza
 
-La pagina ha una Content Security Policy restrittiva: esegue solo i propri script, non accetta script iniettati e può collegarsi soltanto a Gemini e Open Food Facts. Anche un contenuto malevolo arrivato da un'API non potrebbe mandare dati altrove. I testi esterni (nomi di prodotti, risposte di Gemini) entrano nella pagina sempre come testo, mai come HTML, e i valori numerici fuori dai limiti fisici (oltre 900 kcal o 100 g di un nutriente per 100 g, oltre 5 kg per voce) vengono scartati.
+La pagina ha una Content Security Policy restrittiva: esegue solo i propri script, non accetta script iniettati e può collegarsi soltanto a Gemini e Open Food Facts. Anche un contenuto malevolo arrivato da un'API non potrebbe mandare dati altrove. I testi esterni (nomi di prodotti, risposte di Gemini) entrano nella pagina sempre come testo, mai come HTML, e i valori numerici fuori dai limiti fisici (oltre 950 kcal o 105 g di un nutriente per 100 g, che lasciano un 5% di margine per gli arrotondamenti, oppure oltre 5 kg per voce) vengono scartati.
 
 L'app si rifiuta di funzionare dentro un iframe di un altro sito. Un file di import viene ricontrollato campo per campo: date, pasti e numeri non validi vengono scartati, i testi troncati, la chiave Gemini e le impostazioni sconosciute ignorate.
 
@@ -71,11 +79,11 @@ Fatte:
 - grafico degli ultimi 14 giorni e medie settimanali
 - registrazione del peso con andamento e variazione su 7 e 30 giorni
 - fibre, zuccheri, grassi saturi e sale salvati per ogni voce e sommati nel diario
+- import dello storico FatSecret dal CSV dettagliato, con catalogo
 
 Da fare:
 
 - **registrazione dal PC**: l'app si apre anche da un browser desktop, ma ogni dispositivo ha i suoi dati. Serve una sincronizzazione (per esempio un Gist privato con token personale). Nel frattempo si passa da export e import JSON.
-- **import dello storico FatSecret**: serve un file di export di esempio per scrivere il convertitore.
 - obiettivi e grafici anche per fibre, zuccheri, saturi e sale.
 
 ## Sviluppo
@@ -87,4 +95,4 @@ python3 -m http.server 8000           # poi apri http://localhost:8000
 npm i --no-save fake-indexeddb && node --test *.test.mjs
 ```
 
-`pipeline.test.mjs` simula Gemini e Open Food Facts e verifica il percorso completo da frase a voci confermate, compresa la cache delle marche.
+`pipeline.test.mjs` simula Gemini e Open Food Facts e verifica il percorso completo da frase a voci confermate, compresa la cache delle marche. `fatsecret.test.mjs` usa export FatSecret inventati, in italiano e in inglese. Nel repository non ci sono dati personali.

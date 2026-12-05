@@ -14,13 +14,14 @@ import { voiceSupported, listen } from './voice.js';
 import { rank, normalize } from './match.js';
 import { barChart, lineChart } from './charts.js';
 import { italianToCiqual } from './lexicon.js';
+import { parseFatSecret, catalogFromEntries } from './fatsecret.js';
 
 const VERSION = '1.0.0';
 const MEALS = ['colazione', 'pranzo', 'cena', 'altro'];
 const MEAL_LABEL = { colazione: 'Colazione', pranzo: 'Pranzo', cena: 'Cena', altro: 'Altro' };
 const SOURCE_LABEL = {
   off: 'Open Food Facts', ciqual: 'CIQUAL', catalog: 'Catalogo', label: 'Etichetta',
-  manual: 'Manuale', stima: 'Stima LLM', piatto: 'Piatto', estimate: 'Stima LLM',
+  manual: 'Manuale', stima: 'Stima LLM', piatto: 'Piatto', estimate: 'Stima LLM', fatsecret: 'FatSecret',
 };
 
 const state = {
@@ -774,6 +775,15 @@ function renderSettings(main) {
     } catch (e) { toast(`Import non riuscito: ${e.message}`, 'error'); }
   });
 
+  const fsInput = h('input', { type: 'file', accept: '.csv,text/csv,text/comma-separated-values', style: { display: 'none' } });
+  fsInput.addEventListener('change', async () => {
+    const f = fsInput.files?.[0];
+    fsInput.value = '';
+    if (!f) return;
+    if (f.size > 25 * 1024 * 1024) return toast('File troppo grande.', 'error');
+    await importFatSecret(f);
+  });
+
   main.append(
     h('h1', { class: 'view-title' }, 'Impostazioni'),
     h('section', { class: 'card' },
@@ -791,7 +801,10 @@ function renderSettings(main) {
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: exportData }, 'Esporta JSON'),
         h('button', { class: 'btn', onclick: () => importInput.click() }, 'Importa JSON')),
-      importInput),
+      importInput,
+      h('p', { class: 'muted' }, 'Storico FatSecret: nell\'app FatSecret apri il Diario, tocca l\'icona di esportazione, scegli il report dettagliato in CSV e caricalo qui. Il file viene letto solo su questo telefono.'),
+      h('button', { class: 'btn', onclick: () => fsInput.click() }, 'Importa da FatSecret (CSV)'),
+      fsInput),
     h('section', { class: 'card credits' },
       h('h2', {}, 'Fonti e licenze'),
       h('p', {}, 'Prodotti di marca: ', h('a', { href: 'https://world.openfoodfacts.org', target: '_blank', rel: 'noopener' }, 'Open Food Facts'),
@@ -801,6 +814,48 @@ function renderSettings(main) {
       h('p', {}, 'Interpretazione del testo e lettura etichette: Gemini API di Google. Diario per uso personale, non è uno strumento medico.'),
       h('p', { class: 'muted' }, `Versione ${VERSION}`)),
   );
+}
+
+async function readText(file) {
+  const buf = await file.arrayBuffer();
+  const utf8 = new TextDecoder('utf-8').decode(buf);
+  // Some exports are saved in Windows-1252: accented letters then decode as U+FFFD.
+  return utf8.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(buf) : utf8;
+}
+
+const longDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+
+async function importFatSecret(file) {
+  let parsed;
+  try {
+    parsed = parseFatSecret(await readText(file));
+  } catch (e) {
+    return toast(`File non leggibile: ${e.message}`, 'error');
+  }
+  const entries = parsed.entries.map(db.cleanEntry).filter(Boolean);
+  if (!entries.length) return toast('Nel file non ho trovato voci del diario: serve il report dettagliato in CSV.', 'error');
+  const existingCat = await db.all('catalog');
+  const names = new Set(existingCat.filter((c) => c.source !== 'fatsecret').map((c) => normalize(c.name)));
+  const catalog = catalogFromEntries(entries).map(db.cleanCatalog).filter((c) => c && !names.has(normalize(c.name)));
+  const already = (await db.entriesBetween(parsed.from, parsed.to)).filter((e) => e.source === 'fatsecret').length;
+  const kcal = sumTotals(entries.map((e) => scale(e.per100, e.grams))).kcal;
+  const withCat = h('input', { type: 'checkbox', checked: true });
+  const s = sheet('Importa da FatSecret', h('div', {},
+    h('p', {}, `${parsed.days} giorni, dal ${longDate(parsed.from)} al ${longDate(parsed.to)}: ${entries.length} voci, ${fmt(kcal)} kcal in totale.`),
+    already ? h('p', { class: 'muted' }, `${already} voci FatSecret di questo periodo sono già nel diario: verranno aggiornate, non duplicate.`) : null,
+    ...parsed.warnings.slice(0, 5).map((w) => h('p', { class: 'warn' }, `⚠ ${w}`)),
+    parsed.warnings.length > 5 ? h('p', { class: 'warn' }, `⚠ e altri ${parsed.warnings.length - 5} avvisi simili`) : null,
+    h('label', { class: 'check' }, withCat, ` aggiungi i ${catalog.length} alimenti al catalogo (porzione abituale compresa)`),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn', onclick: () => s.close() }, 'Annulla'),
+      h('button', { class: 'btn primary', onclick: async () => {
+        for (const e of entries) await db.put('entries', e);
+        if (withCat.checked) for (const c of catalog) await db.put('catalog', c);
+        s.close();
+        toast(`Importate ${entries.length} voci${withCat.checked ? ` e ${catalog.length} alimenti` : ''}.`, 'ok');
+        state.date = parsed.to;
+        go('diario');
+      } }, 'Importa')))); 
 }
 
 async function exportData() {

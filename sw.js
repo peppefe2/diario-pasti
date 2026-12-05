@@ -2,7 +2,7 @@
 const CACHE = 'diario-pasti-v1.0.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './app.css',
-  './app.js', './charts.js', './db.js', './foods.js', './lexicon.js', './llm.js', './match.js', './nutrition.js',
+  './app.js', './charts.js', './db.js', './fatsecret.js', './foods.js', './lexicon.js', './llm.js', './match.js', './nutrition.js',
   './off.js', './prompts.js', './resolve.js', './scan.js', './ui.js', './voice.js',
   './ciqual.json', './icon-192.png', './icon-512.png',
 ];
