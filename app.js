@@ -16,7 +16,7 @@ import { barChart, lineChart } from './charts.js';
 import { italianToCiqual } from './lexicon.js';
 import { parseFatSecret, catalogFromEntries } from './fatsecret.js';
 
-const VERSION = '1.1.1';
+const VERSION = '1.1.2';
 const MEALS = ['colazione', 'pranzo', 'cena', 'altro'];
 const MEAL_LABEL = { colazione: 'Colazione', pranzo: 'Pranzo', cena: 'Cena', altro: 'Altro' };
 const SOURCE_LABEL = {
@@ -845,7 +845,10 @@ async function importFatSecret(file) {
   const existingCat = await db.all('catalog');
   const names = new Set(existingCat.filter((c) => c.source !== 'fatsecret').map((c) => normalize(c.name)));
   const catalog = catalogFromEntries(entries).map(db.cleanCatalog).filter((c) => c && !names.has(normalize(c.name)));
-  const already = (await db.entriesBetween(parsed.from, parsed.to)).filter((e) => e.source === 'fatsecret').length;
+  const { from: rFrom, to: rTo } = parsed.replace;
+  const inRange = await db.entriesBetween(rFrom, rTo);
+  const toReplace = inRange.filter((e) => e.source === 'fatsecret').length;
+  const manual = inRange.length - toReplace;
   const kcal = sumTotals(entries.map((e) => scale(e.per100, e.grams))).kcal;
   const withCat = h('input', { type: 'checkbox', checked: true });
   const s = sheet('Importa da FatSecret', h('div', {},
@@ -853,17 +856,25 @@ async function importFatSecret(file) {
     parsed.check ? (Object.values(parsed.check).every((c) => c.ok)
       ? h('p', { class: 'status ok' }, '✓ Kcal e macro coincidono con la riga "Totale" del file.')
       : h('p', { class: 'warn' }, `⚠ I totali non coincidono con la riga "Totale" del file: ${Object.entries(parsed.check).filter(([, c]) => !c.ok).map(([k, c]) => `${k === 'kcal' ? 'kcal' : LABELS[k]} ${fmt(c.computed, 1)} invece di ${fmt(c.file, 1)}`).join(', ')}.`)) : null,
-    already ? h('p', { class: 'muted' }, `${already} voci FatSecret di questo periodo sono già nel diario: verranno aggiornate, non duplicate.`) : null,
+    h('p', { class: 'muted' }, toReplace
+      ? `I giorni dal ${longDate(rFrom)} al ${longDate(rTo)} vengono riscritti con il contenuto del file: le ${toReplace} voci FatSecret già presenti in quei giorni vengono sostituite, anche quelle che nel file non ci sono più.`
+      : `Nessuna voce FatSecret già presente dal ${longDate(rFrom)} al ${longDate(rTo)}.`),
+    manual ? h('p', { class: 'muted' }, `Le ${manual} voci inserite direttamente nell'app in quei giorni restano come sono.`) : null,
     ...parsed.warnings.slice(0, 5).map((w) => h('p', { class: 'warn' }, `⚠ ${w}`)),
     parsed.warnings.length > 5 ? h('p', { class: 'warn' }, `⚠ e altri ${parsed.warnings.length - 5} avvisi simili`) : null,
     h('label', { class: 'check' }, withCat, ` aggiungi i ${catalog.length} alimenti al catalogo (porzione abituale compresa)`),
     h('div', { class: 'actions' },
       h('button', { class: 'btn', onclick: () => s.close() }, 'Annulla'),
       h('button', { class: 'btn primary', onclick: async () => {
-        for (const e of entries) await db.put('entries', e);
+        let removed;
+        try {
+          removed = await db.replaceSourceInRange('fatsecret', rFrom, rTo, entries);
+        } catch (e) {
+          return toast(`Importazione non riuscita, diario invariato: ${e.message}`, 'error');
+        }
         if (withCat.checked) for (const c of catalog) await db.put('catalog', c);
         s.close();
-        toast(`Importate ${entries.length} voci${withCat.checked ? ` e ${catalog.length} alimenti` : ''}.`, 'ok');
+        toast(`Importate ${entries.length} voci${removed ? ` (sostituite ${removed})` : ''}${withCat.checked ? `, ${catalog.length} alimenti nel catalogo` : ''}.`, 'ok');
         state.date = parsed.to;
         go('diario');
       } }, 'Importa')))); 

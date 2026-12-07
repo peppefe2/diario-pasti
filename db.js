@@ -69,6 +69,30 @@ export async function entriesBetween(from, to) {
   return wrap((await store('entries')).index('date').getAll(IDBKeyRange.bound(from, to)));
 }
 
+// Deletes every entry of `source` dated from..to and writes `entries`, all in one transaction:
+// either the whole replacement happens or nothing changes.
+export async function replaceSourceInRange(source, from, to, entries) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('entries', 'readwrite');
+    const store = tx.objectStore('entries');
+    let removed = 0;
+    const cursorReq = store.index('date').openCursor(IDBKeyRange.bound(from, to));
+    cursorReq.onsuccess = () => {
+      const cur = cursorReq.result;
+      if (cur) {
+        if (cur.value.source === source) { cur.delete(); removed++; }
+        cur.continue();
+      } else {
+        for (const e of entries) store.put(e);
+      }
+    };
+    tx.oncomplete = () => resolve(removed);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Importazione annullata'));
+  });
+}
+
 export async function exportAll() {
   const [entries, catalog, settings, weights] = await Promise.all([all('entries'), all('catalog'), all('settings'), all('weights')]);
   // The API key is personal: never put it in an export file.

@@ -159,6 +159,7 @@ export function parseFatSecret(text) {
   let seq = 0;
   let repaired = 0;
   let fileTotals = null;
+  let declared = null;
   const val = (r, k) => (cols[k] === undefined ? null : num(r[cols[k]]));
 
   const flush = () => {
@@ -192,7 +193,13 @@ export function parseFatSecret(text) {
     while (r.length && !String(r[r.length - 1]).trim()) r.pop(); // padding added by spreadsheets
     if (!r.length) continue;
     const label = String(r[0]).trim();
-    if (label.startsWith('#')) continue;
+    if (label.startsWith('#')) {
+      // "# Food Diary Report - Detailed Report","martedì, dicembre 1, 2026","giovedì, dicembre 31, 2026"
+      const a = parseDay(r[1] || '');
+      const b = parseDay(r[2] || '');
+      if (!declared && a && b) declared = { from: a <= b ? a : b, to: a <= b ? b : a };
+      continue;
+    }
 
     if (!cols && /^(data|date)$/i.test(label)) {
       decimalComma = /^data$/i.test(label);
@@ -260,7 +267,12 @@ export function parseFatSecret(text) {
   for (const e of entries) delete e._totals;
 
   const dates = [...new Set(entries.map((e) => e.date))].sort();
-  return { entries, warnings, check, repaired, days: dates.length, from: dates[0] || null, to: dates[dates.length - 1] || null };
+  const from = dates[0] || null;
+  const to = dates[dates.length - 1] || null;
+  // Days this file is authoritative for: from the start of the exported period to the last day with data.
+  // Stopping at the last day with data means an older export can never wipe days logged after it.
+  const replace = from ? { from: declared && declared.from < from ? declared.from : from, to } : null;
+  return { entries, warnings, check, repaired, days: dates.length, from, to, declared, replace };
 }
 
 // One catalogue product per distinct food, with its most recent portion as the usual one.
