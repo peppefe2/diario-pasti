@@ -1,6 +1,8 @@
 // Import of the FatSecret "Food Diary Report - Detailed Report" CSV (export from the app).
-// Layout: a day row ("martedì, dicembre 1, 2026", totals...), meal rows indented by one space,
-// food rows by two spaces, and the portion on the next row indented by three ("125 g", "2 fette (28 g)").
+// Layout: a day row ("martedì, dicembre 1, 2026", totals...), then meal rows, food rows and, under each
+// food, its portion ("125 g", "2 fette (28 g)"). FatSecret indents them with spaces, but rows are
+// classified by content so the file still reads after a spreadsheet re-save (spaces stripped, padding
+// commas, double-encoded accents, "0,054" turned into 54).
 // The CSV gives totals per food; per-100 g values are derived from the portion weight.
 
 const MONTHS = {
@@ -10,12 +12,39 @@ const MONTHS = {
   september: 9, october: 10, november: 11, december: 12,
 };
 
+// Whole-label match: meal rows are recognised by name, not by indentation,
+// because a spreadsheet re-save strips the leading spaces.
 const MEALS = [
-  [/^(colazione|breakfast)/i, 'colazione'],
-  [/^(pranzo|lunch)/i, 'pranzo'],
-  [/^(cena|dinner)/i, 'cena'],
-  [/^(snack|spuntin|altro|other)/i, 'altro'],
+  [/^(colazione|breakfast)$/i, 'colazione'],
+  [/^(pranzo|lunch)$/i, 'pranzo'],
+  [/^(cena|dinner)$/i, 'cena'],
+  [/^(snacks?\s*\/\s*(altro|other)|snacks?|spuntin[io]|merenda|altro|other)$/i, 'altro'],
 ];
+
+// Bytes 0x80-0x9F of Windows-1252, to undo "Ã¨"-style double encoding.
+const CP1252 = {
+  0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88,
+  0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93,
+  0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B,
+  0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F,
+};
+
+// A UTF-8 file read as Windows-1252 and saved again as UTF-8 turns "martedì" into "martedÃ¬".
+export function fixMojibake(text) {
+  if (!/Ã[\u0080-\u00BF]|â€|ï»¿/.test(text)) return text;
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c <= 0xFF) bytes[i] = c;
+    else if (CP1252[c] !== undefined) bytes[i] = CP1252[c];
+    else return text; // real non-Latin text: not double encoded
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return text;
+  }
+}
 
 const COLUMNS = [
   [/^(cal|energ)/i, 'kcal'], [/^(gras|fat)/i, 'f'], [/^sat/i, 'sat'], [/^carb/i, 'c'],
@@ -91,7 +120,21 @@ export function parsePortion(s) {
   return null;
 }
 
-const indent = (s) => (String(s).match(/^ */) || [''])[0].length;
+// A spreadsheet re-save can turn "0,054" into 54 (read as a thousands separator).
+// Only physically impossible values are touched: saturated fat above total fat, sugars above
+// carbohydrates, any nutrient above the portion weight. Returns how many values were fixed.
+function repairTotals(t, grams) {
+  let fixed = 0;
+  const impossible = (k, v) => (k === 'sat' && t.f !== null && v > t.f + 0.01)
+    || (k === 'sug' && t.c !== null && v > t.c + 0.01)
+    || (grams && v > grams);
+  for (const k of ['f', 'c', 'p', 'sat', 'sug', 'fib']) {
+    const v = t[k];
+    if (v === null || !Number.isInteger(v) || v < 1 || v > 999 || !impossible(k, v)) continue;
+    if (!impossible(k, v / 1000)) { t[k] = v / 1000; fixed++; } else t[k] = null;
+  }
+  return fixed;
+}
 
 function per100From(totals, grams) {
   const out = {};
@@ -106,7 +149,7 @@ function per100From(totals, grams) {
 
 export function parseFatSecret(text) {
   decimalComma = true;
-  const rows = parseCSV(text.replace(/^﻿/, ''));
+  const rows = parseCSV(fixMojibake(text).replace(/^﻿/, ''));
   const entries = [];
   const warnings = [];
   let cols = null;
@@ -114,12 +157,16 @@ export function parseFatSecret(text) {
   let meal = null;
   let last = null;
   let seq = 0;
+  let repaired = 0;
+  let fileTotals = null;
+  const val = (r, k) => (cols[k] === undefined ? null : num(r[cols[k]]));
 
   const flush = () => {
     if (!last) return;
     const grams = last.grams;
     const unknown = !grams;
     const g = unknown ? 100 : grams;
+    repaired += repairTotals(last.totals, grams);
     entries.push({
       id: `fs-${last.date}-${last.meal}-${last.n}`,
       date: last.date,
@@ -134,72 +181,86 @@ export function parseFatSecret(text) {
       components: null,
       flags: unknown ? [`porzione "${last.portion || '?'}" non convertibile in grammi: i totali sono giusti, i grammi no`] : [],
       createdAt: new Date(`${last.date}T12:00:00`).getTime() + seq++,
+      _totals: last.totals,
     });
     if (unknown) warnings.push(`${last.date}: "${last.name}" (${last.portion || 'porzione mancante'}) importato con totali esatti ma senza grammi.`);
     last = null;
   };
 
-  for (const r of rows) {
-    const first = r[0] ?? '';
-    if (/^\s*#/.test(first) || r.every((c) => !String(c).trim())) continue;
+  for (const raw of rows) {
+    const r = [...raw];
+    while (r.length && !String(r[r.length - 1]).trim()) r.pop(); // padding added by spreadsheets
+    if (!r.length) continue;
+    const label = String(r[0]).trim();
+    if (label.startsWith('#')) continue;
 
-    if (!cols && /^(data|date)$/i.test(first.trim())) {
-      decimalComma = /^data$/i.test(first.trim());
+    if (!cols && /^(data|date)$/i.test(label)) {
+      decimalComma = /^data$/i.test(label);
       cols = {};
       r.forEach((h, i) => {
-        const hit = COLUMNS.find(([re]) => re.test(h.trim()));
+        const hit = COLUMNS.find(([re]) => re.test(String(h).trim()));
         if (hit && cols[hit[1]] === undefined) cols[hit[1]] = i;
       });
       continue;
     }
     if (!cols) continue; // period summary before the details
 
-    const lvl = indent(first);
-    const label = first.trim();
-
-    if (lvl === 0) {
+    const d = parseDay(label);
+    if (d) { flush(); day = d; meal = null; continue; }
+    if (/^(totale|total|totals)$/i.test(label)) {
       flush();
-      const d = parseDay(label);
-      if (d) { day = d; meal = null; } else day = null; // "Totale" row ends the data
+      day = null;
+      fileTotals = { kcal: val(r, 'kcal'), f: val(r, 'f'), c: val(r, 'c'), p: val(r, 'p') };
       continue;
     }
     if (!day) continue;
 
-    if (lvl === 1) {
+    const mealHit = MEALS.find(([re]) => re.test(label));
+    if (mealHit) { flush(); meal = mealHit[1]; continue; }
+
+    if (label && val(r, 'kcal') !== null) {
       flush();
-      const hit = MEALS.find(([re]) => re.test(label));
-      meal = hit ? hit[1] : 'altro';
-      continue;
-    }
-    if (lvl === 2 && r.length > 1) {
-      flush();
-      const val = (k) => (cols[k] === undefined ? null : num(r[cols[k]]));
-      const sodium = val('sodium');
+      const sodium = val(r, 'sodium');
+      const m = meal || 'altro';
       last = {
         date: day,
-        meal: meal || 'altro',
-        n: entries.filter((e) => e.date === day && e.meal === (meal || 'altro')).length,
+        meal: m,
+        n: entries.filter((e) => e.date === day && e.meal === m).length,
         name: label.slice(0, 120),
         portion: '',
         grams: null,
         totals: {
-          kcal: val('kcal'), p: val('p'), c: val('c'), f: val('f'), fib: val('fib'), sug: val('sug'), sat: val('sat'),
+          kcal: val(r, 'kcal'), p: val(r, 'p'), c: val(r, 'c'), f: val(r, 'f'), fib: val(r, 'fib'), sug: val(r, 'sug'), sat: val(r, 'sat'),
           salt: sodium === null ? null : (sodium * 2.5) / 1000,
         },
       };
       continue;
     }
-    if (lvl >= 3 && last) {
+    if (last && !last.portion) {
       // A portion containing a comma may arrive unquoted and split across fields: rejoin it.
-      const portion = r.join(',').trim();
+      const portion = r.map((x) => String(x)).join(',').trim();
       last.portion = portion.slice(0, 120);
       last.grams = parsePortion(portion);
     }
   }
   flush();
 
+  if (repaired) warnings.unshift(`Corretti ${repaired} valori rovinati da un foglio di calcolo (per esempio "0,054" diventato 54).`);
+
+  // Cross-check with the "Totale" row of the file, when present.
+  let check = null;
+  if (fileTotals && entries.length) {
+    check = {};
+    for (const k of ['kcal', 'f', 'c', 'p']) {
+      if (fileTotals[k] === null) continue;
+      const sum = entries.reduce((s, e) => s + (e._totals[k] || 0), 0);
+      check[k] = { file: fileTotals[k], computed: Math.round(sum * 100) / 100, ok: Math.abs(sum - fileTotals[k]) <= Math.max(1, fileTotals[k] * 0.005) };
+    }
+  }
+  for (const e of entries) delete e._totals;
+
   const dates = [...new Set(entries.map((e) => e.date))].sort();
-  return { entries, warnings, days: dates.length, from: dates[0] || null, to: dates[dates.length - 1] || null };
+  return { entries, warnings, check, repaired, days: dates.length, from: dates[0] || null, to: dates[dates.length - 1] || null };
 }
 
 // One catalogue product per distinct food, with its most recent portion as the usual one.

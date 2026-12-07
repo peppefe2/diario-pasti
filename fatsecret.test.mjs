@@ -98,3 +98,33 @@ test('english report with thousands separators', () => {
   assert.equal(e.per100.c, 30.05);
   assert.equal(e.id, 'fs-2026-03-02-colazione-0');
 });
+
+// The same synthetic report after a trip through a spreadsheet: indentation stripped, rows padded
+// with commas, accents double-encoded, and "0,DDD" values turned into integers.
+function mangle(csv) {
+  const lines = csv.split('\n').map((l) => {
+    let x = l.replace(/^ +/, '');
+    x = x.replace(/"0,(\d{3})"/g, (_, d) => String(Number(d)));
+    const n = (x.match(/,/g) || []).length;
+    return x + ','.repeat(Math.max(0, 10 - n));
+  });
+  const text = '﻿' + lines.join('\r\n');
+  const bytes = new TextEncoder().encode(text);
+  return Array.from(bytes, (b) => String.fromCharCode(b === 0x80 ? 0x20AC : b)).join(''); // read as Latin-1/cp1252
+}
+
+const IT_SAT = IT.replace('Biscotti Prova,100,"2,5","1,2"', 'Biscotti Prova,100,"2,5","0,125"');
+
+test('report re-saved by a spreadsheet', () => {
+  const clean = parseFatSecret(IT_SAT);
+  const damaged = mangle(IT_SAT);
+  assert.ok(damaged.includes('lunedÃ¬'), 'accents are double-encoded in the damaged copy');
+  assert.ok(damaged.includes('Biscotti Prova,100,"2,5",125,'), 'decimal turned into an integer');
+  const r = parseFatSecret(damaged);
+  assert.equal(r.entries.length, clean.entries.length);
+  assert.equal(r.repaired, 1);
+  const strip = (e) => JSON.stringify([e.id, e.name, e.grams, e.per100, e.said]);
+  assert.deepEqual(r.entries.map(strip), clean.entries.map(strip));
+  assert.match(r.warnings[0], /Corretti 1 valori/);
+  assert.equal(r.check.kcal.ok, true);
+});

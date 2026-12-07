@@ -16,7 +16,7 @@ import { barChart, lineChart } from './charts.js';
 import { italianToCiqual } from './lexicon.js';
 import { parseFatSecret, catalogFromEntries } from './fatsecret.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const MEALS = ['colazione', 'pranzo', 'cena', 'altro'];
 const MEAL_LABEL = { colazione: 'Colazione', pranzo: 'Pranzo', cena: 'Cena', altro: 'Altro' };
 const SOURCE_LABEL = {
@@ -850,6 +850,9 @@ async function importFatSecret(file) {
   const withCat = h('input', { type: 'checkbox', checked: true });
   const s = sheet('Importa da FatSecret', h('div', {},
     h('p', {}, `${parsed.days} giorni, dal ${longDate(parsed.from)} al ${longDate(parsed.to)}: ${entries.length} voci, ${fmt(kcal)} kcal in totale.`),
+    parsed.check ? (Object.values(parsed.check).every((c) => c.ok)
+      ? h('p', { class: 'status ok' }, '✓ Kcal e macro coincidono con la riga "Totale" del file.')
+      : h('p', { class: 'warn' }, `⚠ I totali non coincidono con la riga "Totale" del file: ${Object.entries(parsed.check).filter(([, c]) => !c.ok).map(([k, c]) => `${k === 'kcal' ? 'kcal' : LABELS[k]} ${fmt(c.computed, 1)} invece di ${fmt(c.file, 1)}`).join(', ')}.`)) : null,
     already ? h('p', { class: 'muted' }, `${already} voci FatSecret di questo periodo sono già nel diario: verranno aggiornate, non duplicate.`) : null,
     ...parsed.warnings.slice(0, 5).map((w) => h('p', { class: 'warn' }, `⚠ ${w}`)),
     parsed.warnings.length > 5 ? h('p', { class: 'warn' }, `⚠ e altri ${parsed.warnings.length - 5} avvisi simili`) : null,

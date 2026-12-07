@@ -1,7 +1,7 @@
 // Network first, cache as offline fallback: a new version is picked up at the next launch,
 // all files from the same release, and the app still opens without connection.
 // Bump CACHE at every release so the old copy is dropped.
-const CACHE = 'diario-pasti-v1.1.0';
+const CACHE = 'diario-pasti-v1.1.1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './app.css',
   './app.js', './charts.js', './db.js', './fatsecret.js', './foods.js', './lexicon.js', './llm.js', './match.js', './nutrition.js',

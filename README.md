@@ -35,7 +35,9 @@ Gli altri modi di inserire:
 2. Salva il file sul telefono.
 3. Nel diario: Impostazioni → "Importa da FatSecret (CSV)". Vedi un'anteprima con giorni, voci e kcal totali prima di confermare.
 
-Il file viene letto solo sul telefono. FatSecret esporta i totali di ogni alimento e la porzione ("125 g", "2 fette (28 g)", "1 pizza, 330 g"): l'app ricava i valori per 100 g e i totali giornalieri restano identici a quelli di FatSecret. Se una porzione non è in grammi ("1 porzione"), la voce entra con i totali giusti e un avviso. Reimportare lo stesso periodo aggiorna le voci invece di duplicarle. Con l'opzione attiva, ogni alimento importato finisce anche nel catalogo con la sua porzione abituale, così poi lo riconosce a voce.
+Il file viene letto solo sul telefono. FatSecret esporta i totali di ogni alimento e la porzione ("125 g", "2 fette (28 g)", "1 pizza, 330 g"): l'app ricava i valori per 100 g e i totali giornalieri restano identici a quelli di FatSecret. Se una porzione non è in grammi ("1 porzione"), la voce entra con i totali giusti e un avviso.
+
+Funziona anche se il file è passato da un foglio di calcolo prima di arrivare sul telefono, cosa che succede spesso con WhatsApp o Drive: spazi iniziali tolti, virgole aggiunte in fondo alle righe, lettere accentate rovinate ("martedÃ¬") e decimali trasformati in interi ("0,054" che diventa 54). I valori impossibili vengono riconosciuti (grassi saturi più dei grassi totali, zuccheri più dei carboidrati, un nutriente più pesante della porzione) e corretti, e l'anteprima confronta kcal e macro con la riga "Totale" del file prima di importare. Reimportare lo stesso periodo aggiorna le voci invece di duplicarle. Con l'opzione attiva, ogni alimento importato finisce anche nel catalogo con la sua porzione abituale, così poi lo riconosce a voce.
 
 ## Cosa salva e dove
 
@@ -82,6 +84,7 @@ Fatte:
 - import dello storico FatSecret dal CSV dettagliato, con catalogo
 
 Da fare:
+
 
 - **registrazione dal PC**: l'app si apre anche da un browser desktop, ma ogni dispositivo ha i suoi dati. Serve una sincronizzazione (per esempio un Gist privato con token personale). Nel frattempo si passa da export e import JSON.
 - obiettivi e grafici anche per fibre, zuccheri, saturi e sale.
